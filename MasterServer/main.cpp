@@ -22,25 +22,60 @@
 #include <iostream>
 #include <fstream>
 #include <algorithm>
-#include <sys/types.h>
-#include <sys/stat.h>
 #include <cstdio>
-#include <fcntl.h>
-#include <errno.h>
-#include <unistd.h>
-#include <syslog.h>
-#include <signal.h>
+#include <cstring>
+#include <map>
+#include <ctime>
+#include <cstdlib>
+
+#ifdef _WIN32
+    #include <winsock2.h>
+    #include <windows.h>
+    #pragma comment(lib, "ws2_32.lib")
+#else
+    #include <sys/types.h>
+    #include <sys/stat.h>
+    #include <fcntl.h>
+    #include <errno.h>
+    #include <unistd.h>
+    #include <syslog.h>
+    #include <signal.h>
+#endif
 
 #include "server.hpp"
 
 #define DAEMON "masterd"
-#define PID_FILE "/var/run/masterd.pid"
+
+#ifdef _WIN32
+    #define PID_FILE "masterd.pid"
+#else
+    #define PID_FILE "/var/run/masterd.pid"
+#endif
 
 void print_usage ()
 {
     std::cerr << "Usage: <filename>" << std::endl;
 }
 
+#ifdef _WIN32
+void signal_handler(int sig)
+{
+    switch(sig)
+    {
+    case SIGINT:
+        std::cerr << "Received SIGINT signal." << std::endl;
+        break;
+    case SIGTERM:
+        std::cerr << "Received SIGTERM signal." << std::endl;
+        break;
+    default:
+        std::cerr << "Unhandled signal (" << sig << ")" << std::endl;
+        break;
+    }
+
+    exit(0);
+}
+#else
 void signal_handler (int sig)
 {
     switch(sig)
@@ -58,6 +93,7 @@ void signal_handler (int sig)
 
     exit(0);
 }
+#endif
 
 bool read_config_file (const std::string &filename, std::map<std::string,std::string> &entries);
 
@@ -76,6 +112,23 @@ int main(int argc, char **argv)
     if (!read_config_file(filename,config_entries))
         return 1;
 
+#ifdef _WIN32
+    // Initialize Winsock on Windows
+    WSADATA wsaData;
+    if (WSAStartup(MAKEWORD(2, 2), &wsaData) != 0)
+    {
+        std::cerr << "WSAStartup failed" << std::endl;
+        return 1;
+    }
+
+    // Windows doesn't support daemonizing in the same way
+    int daemonize = 0;
+    
+    signal(SIGINT, signal_handler);
+    signal(SIGTERM, signal_handler);
+    
+    std::cout << DAEMON << " starting up" << std::endl;
+#else
 #if defined DEBUG
     int daemonize = 0;
 #else
@@ -122,6 +175,7 @@ int main(int argc, char **argv)
         close(STDOUT_FILENO);
         close(STDERR_FILENO);
     }
+#endif
 
     try
     {

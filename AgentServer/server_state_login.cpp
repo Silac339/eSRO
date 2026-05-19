@@ -32,8 +32,16 @@
 /// SRNL INCLUDES
 #include <packet_authentication.hpp>
 
-/// GLOBAL INCLUDES
-#include <syslog.h>
+/// GLOBAL INCLUDES - Cross-platform logging
+#ifdef _WIN32
+    #include <iostream>
+    #define LOG_INFO(msg) std::cout << "[INFO] " << msg << std::endl
+    #define LOG_WARNING(msg) std::cerr << "[WARNING] " << msg << std::endl
+#else
+    #include <syslog.h>
+    #define LOG_INFO(msg) syslog(LOG_INFO, "%s", msg)
+    #define LOG_WARNING(msg) syslog(LOG_WARNING, "%s", msg)
+#endif
 
 StateLogin::StateLogin (Server *server, srv::Connection *conn)
     : srv::ConnectionState(conn), m_server(server)
@@ -82,7 +90,11 @@ int StateLogin::OnLogin(IPacket &packet)
         if (ret.IP != request.IP)
         {
 #if defined DEBUG
+#ifdef _WIN32
+            std::cerr << "[INFO] IP Mismatch, " << ret.IP << " " << request.IP << std::endl;
+#else
             syslog(LOG_INFO,"IP Mismatch, %s %s",ret.IP.c_str(),request.IP.c_str());
+#endif
 #endif
         }
 
